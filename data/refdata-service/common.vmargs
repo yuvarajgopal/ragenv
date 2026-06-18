@@ -1,0 +1,4 @@
+# JVM runtime arguments / VM options
+-Dcom.sun.management.jmxremote
+-Djava.io.tmpdir=/tmp
+-XX:+UseG1GC

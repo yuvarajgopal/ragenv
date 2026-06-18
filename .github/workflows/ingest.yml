@@ -1,0 +1,66 @@
+name: Build RAG index
+
+# Re-index whenever config files (or the parsing/embedding code) change.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data/**"
+      - "rag/**"
+      - "requirements.txt"
+  workflow_dispatch: {}   # allow manual runs from the Actions tab
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          # only needed if EMBEDDING_PROVIDER=azure_openai or VECTOR_BACKEND=azure_search
+          pip install openai azure-search-documents azure-core
+
+      - name: Build index
+        env:
+          # --- choose backends via repo Variables (Settings > Variables) ---
+          VECTOR_BACKEND: ${{ vars.VECTOR_BACKEND || 'faiss' }}
+          EMBEDDING_PROVIDER: ${{ vars.EMBEDDING_PROVIDER || 'local' }}
+          DATA_DIR: ./data
+          INDEX_DIR: ./index
+          # --- secrets, only used by the azure_* providers ---
+          AZURE_SEARCH_ENDPOINT: ${{ secrets.AZURE_SEARCH_ENDPOINT }}
+          AZURE_SEARCH_API_KEY: ${{ secrets.AZURE_SEARCH_API_KEY }}
+          AZURE_SEARCH_INDEX: ${{ vars.AZURE_SEARCH_INDEX || 'config-rag' }}
+          AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+          AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          AZURE_OPENAI_EMBEDDING_DEPLOYMENT: ${{ vars.AZURE_OPENAI_EMBEDDING_DEPLOYMENT || 'text-embedding-3-small' }}
+        run: python cli.py ingest
+
+      # ----------------------------------------------------------------------
+      # FAISS only: the index is local files, so publish them for the app.
+      # With VECTOR_BACKEND=azure_search this step is skipped — the vectors
+      # are already in the managed service.
+      # ----------------------------------------------------------------------
+      - name: Upload FAISS index artifact
+        if: ${{ (vars.VECTOR_BACKEND || 'faiss') == 'faiss' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: faiss-index
+          path: index/
+          retention-days: 30
+
+      # Alternative for FAISS: push the index to durable storage your app reads,
+      # e.g. Azure Blob (uncomment and configure):
+      # - name: Publish index to Azure Blob
+      #   if: ${{ (vars.VECTOR_BACKEND || 'faiss') == 'faiss' }}
+      #   run: |
+      #     az storage blob upload-batch -d '$web/index' -s index \
+      #       --account-name ${{ vars.STORAGE_ACCOUNT }} --overwrite

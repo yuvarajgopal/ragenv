@@ -1,0 +1,27 @@
+# --- Core ---
+python-dotenv>=1.0.0
+numpy>=1.26.0
+
+# --- Embeddings (default: local, no API key required) ---
+sentence-transformers>=3.0.0
+
+# --- Vector store: FAISS (default backend) ---
+faiss-cpu>=1.8.0
+
+# --- Agentic LLM (Anthropic Claude) ---
+anthropic>=0.40.0
+
+# --- Web UI ---
+streamlit>=1.36.0
+
+# --- REST API ---
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+
+# --- OPTIONAL: OpenAI-compatible LLM/embeddings (OpenAI, Azure OpenAI,
+#     GitHub Models / Copilot). Install when you switch off Anthropic. ---
+# openai>=1.40.0
+
+# --- OPTIONAL: Azure AI Search / OpenSearch vector backend ---
+# azure-search-documents>=11.5.0
+# azure-core>=1.30.0
