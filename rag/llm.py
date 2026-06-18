@@ -187,10 +187,32 @@ class OpenAICompatProvider(LLMProvider):
         return turn
 
 
+# --------------------------------------------------------------------------- #
+# Ollama  (local open-source LLM — OpenAI-compatible API)
+# --------------------------------------------------------------------------- #
+class OllamaProvider(OpenAICompatProvider):
+    """Runs any Ollama model locally. No API key required.
+
+    Install Ollama: https://ollama.com
+    Pull a model:   ollama pull llama3.2
+    Set in .env:    LLM_PROVIDER=ollama  AGENT_MODEL=llama3.2
+    """
+
+    def __init__(self, settings: Settings):
+        from openai import OpenAI  # lazy import
+
+        base_url = settings.openai_base_url or "http://localhost:11434/v1"
+        self.client = OpenAI(api_key="ollama", base_url=base_url)
+        self.model = settings.agent_model or "llama3.2"
+        self.max_tokens = settings.agent_max_tokens
+
+
 def get_llm_provider(settings: Settings) -> LLMProvider:
     provider = settings.llm_provider
     if provider == "anthropic":
         return AnthropicProvider(settings)
     if provider == "openai":
         return OpenAICompatProvider(settings)
-    raise ValueError(f"unknown LLM_PROVIDER: {provider!r}")
+    if provider == "ollama":
+        return OllamaProvider(settings)
+    raise ValueError(f"unknown LLM_PROVIDER: {provider!r}  (choices: anthropic, openai, ollama)")

@@ -95,41 +95,6 @@ you:
 
 Each answer shows an expandable **sources** panel with the exact file/key/value/score.
 
-## REST API (remote access)
-
-```bash
-uvicorn api:app --host 0.0.0.0 --port 8000      # or: python api.py
-```
-
-Interactive docs (Swagger) at http://localhost:8000/docs.
-
-| Method | Path      | Description                                   |
-|--------|-----------|-----------------------------------------------|
-| GET    | `/health` | active backends + index status                |
-| POST   | `/query`  | raw semantic retrieval — **no LLM / no quota** |
-| POST   | `/ask`    | agentic grounded answer + sources (uses LLM)  |
-| POST   | `/ingest` | (re)build the index from `DATA_DIR`           |
-
-Examples:
-
-```bash
-# retrieval only (works without any LLM key/quota)
-curl -X POST http://localhost:8000/query \
-  -H "Content-Type: application/json" \
-  -d '{"question":"what https port does REF-SERVER use?","top_k":3}'
-
-# agentic answer (needs LLM quota)
-curl -X POST http://localhost:8000/ask \
-  -H "Content-Type: application/json" \
-  -d '{"question":"what http and https ports does REF-SERVER use?"}'
-```
-
-`/ask` returns `{"answer", "steps", "sources":[{file,key,value,score}]}`.
-If the LLM is out of quota it returns HTTP 402 with a clear message (use `/query`).
-
-> Exposing remotely: bind `0.0.0.0`, then put it behind a reverse proxy / auth
-> (the API itself is unauthenticated). Don't expose it raw to the internet.
-
 ## Switching the vector backend
 
 In `.env`:

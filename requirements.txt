@@ -14,9 +14,12 @@ anthropic>=0.40.0
 # --- Web UI ---
 streamlit>=1.36.0
 
-# --- REST API ---
+# --- Host Registry API ---
 fastapi>=0.110.0
 uvicorn[standard]>=0.29.0
+pymysql>=1.1.0
+cryptography>=42.0.0    # required by pymysql for SSL connections
+requests>=2.31.0
 
 # --- OPTIONAL: OpenAI-compatible LLM/embeddings (OpenAI, Azure OpenAI,
 #     GitHub Models / Copilot). Install when you switch off Anthropic. ---
