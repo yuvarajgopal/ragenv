@@ -40,6 +40,8 @@ import sys
 
 from dotenv import load_dotenv
 
+from rag.configio import resolve_hosts as _resolve_hosts
+
 load_dotenv()
 
 
@@ -47,36 +49,21 @@ load_dotenv()
 # Host resolution — reads local host.properties, no API call
 # --------------------------------------------------------------------------- #
 def resolve_hosts(app: str, service: str, data_dir: str) -> list[str]:
-    props_path = pathlib.Path(data_dir) / app / "host.properties"
-    if not props_path.exists():
-        raise FileNotFoundError(f"host.properties not found: {props_path}")
-
-    all_hosts: list[str] = []
-    service_hosts: list[str] = []
-
-    with open(props_path, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line or line.startswith("#") or line.startswith("!") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key, value = key.strip(), value.strip()
-            all_hosts.append(value)
-            if key.startswith(f"{service}."):
-                service_hosts.append(value)
-
+    service_hosts = _resolve_hosts(data_dir, app, service)
     if service_hosts:
         return service_hosts
 
     # envcfg is a cross-cutting config package — deploy to every host in the app
     if service == "envcfg":
+        all_hosts = _resolve_hosts(data_dir, app)
         if not all_hosts:
-            raise ValueError(f"No hosts found in {props_path}")
+            raise ValueError(f"No hosts found in {pathlib.Path(data_dir) / app / 'host.properties'}")
         print(f"[deploy] envcfg — deploying to all {len(all_hosts)} hosts in {app}")
         return all_hosts
 
     raise ValueError(
-        f"No host entries found for service='{service}' in {props_path}. "
+        f"No host entries found for service='{service}' in "
+        f"{pathlib.Path(data_dir) / app / 'host.properties'}. "
         f"Expected keys like '{service}.SERVER01=hostname'."
     )
 

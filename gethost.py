@@ -14,8 +14,9 @@ Shell usage:
 from __future__ import annotations
 
 import argparse
-import pathlib
 import sys
+
+from rag.configio import resolve_hosts
 
 
 def main() -> int:
@@ -26,27 +27,18 @@ def main() -> int:
     parser.add_argument("--data-dir", default="./data")
     args = parser.parse_args()
 
-    props_path = pathlib.Path(args.data_dir) / args.app / "host.properties"
-    if not props_path.exists():
-        print(f"error: {props_path} not found.", file=sys.stderr)
+    try:
+        hosts = resolve_hosts(args.data_dir, args.app, args.service)
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    found = False
-    with open(props_path, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line or line.startswith("#") or line.startswith("!") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key, value = key.strip(), value.strip()
-            if args.service and not key.startswith(f"{args.service}."):
-                continue
-            print(value)
-            found = True
+    for host in hosts:
+        print(host)
 
-    if not found:
+    if not hosts:
         label = f"app='{args.app}'" + (f", service='{args.service}'" if args.service else "")
-        print(f"error: no hosts found for {label} in {props_path}", file=sys.stderr)
+        print(f"error: no hosts found for {label}", file=sys.stderr)
         return 1
     return 0
 

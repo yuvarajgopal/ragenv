@@ -28,6 +28,16 @@ class VectorStore(ABC):
         """Add vectors. payloads[i] must contain at least 'text' and 'metadata'."""
 
     @abstractmethod
+    def replace_app(
+        self, app: str, ids: list[str], vectors: np.ndarray, payloads: list[dict[str, Any]]
+    ) -> None:
+        """Remove existing vectors tagged with `app`, then add the given ones.
+
+        Used for incremental, per-app re-ingest so a single app's release does
+        not force re-embedding every other app.
+        """
+
+    @abstractmethod
     def search(self, vector: np.ndarray, k: int, where: dict | None = None) -> list[SearchHit]:
         """Return the k nearest payloads to a query vector.
 

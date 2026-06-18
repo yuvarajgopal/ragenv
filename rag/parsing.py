@@ -23,6 +23,8 @@ import os
 from dataclasses import dataclass, field, asdict
 from typing import Any
 
+from .configio import SUPPORTED_EXTS, VMARGS_EXTS, is_skippable, split_kv
+
 # filename stem -> human description used to enrich the embedded text
 CATEGORY_BY_STEM = {
     "host": "host / server hostnames and addresses",
@@ -30,10 +32,6 @@ CATEGORY_BY_STEM = {
     "port": "network ports (http / https)",
     "common": "common application configuration",
 }
-
-PROPERTY_EXTS = {".properties"}
-VMARGS_EXTS = {".vmargs"}
-SUPPORTED_EXTS = PROPERTY_EXTS | VMARGS_EXTS
 
 DEFAULT_APP = "default"
 
@@ -79,7 +77,7 @@ def parse_file(path: str, app: str = DEFAULT_APP) -> list[Chunk]:
     with open(path, "r", encoding="utf-8") as fh:
         for lineno, raw in enumerate(fh, start=1):
             line = raw.strip()
-            if not line or line.startswith("#") or line.startswith("!"):
+            if is_skippable(line):
                 continue
 
             if ext in VMARGS_EXTS:
@@ -102,11 +100,10 @@ def parse_file(path: str, app: str = DEFAULT_APP) -> list[Chunk]:
                 ))
                 continue
 
-            sep = "=" if "=" in line else (":" if ":" in line else None)
-            if sep is None:
+            kv = split_kv(line)
+            if kv is None:
                 continue
-            key, value = line.split(sep, 1)
-            key, value = key.strip(), value.strip()
+            key, value = kv
             text = (
                 f"In application '{app}', file {filename} ({category}), "
                 f"the property '{key}' has the value '{value}'."

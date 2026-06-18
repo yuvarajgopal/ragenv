@@ -89,6 +89,21 @@ class AzureSearchStore(VectorStore):
         for i in range(0, len(docs), 1000):
             self._client.upload_documents(documents=docs[i:i + 1000])
 
+    def replace_app(self, app: str, ids: list[str], vectors: np.ndarray,
+                    payloads: list[dict[str, Any]]) -> None:
+        self._delete_app(app)
+        self.add(ids, vectors, payloads)
+
+    def _delete_app(self, app: str) -> None:
+        """Delete every document tagged with `app` (paged by key)."""
+        results = self._client.search(
+            search_text="*", filter=f"app eq '{_odata_escape(app)}'",
+            select=["id"], top=100000,
+        )
+        keys = [{"id": r["id"]} for r in results]
+        for i in range(0, len(keys), 1000):
+            self._client.delete_documents(documents=keys[i:i + 1000])
+
     def search(self, vector: np.ndarray, k: int, where: dict | None = None) -> list[SearchHit]:
         import json
 
@@ -99,7 +114,7 @@ class AzureSearchStore(VectorStore):
         # only the indexed 'app' field is server-side filterable
         flt = None
         if where and where.get("app"):
-            flt = f"app eq '{where['app']}'"
+            flt = f"app eq '{_odata_escape(where['app'])}'"
         results = self._client.search(
             search_text=None, vector_queries=[vq], top=k, filter=flt
         )
@@ -129,3 +144,8 @@ def _sanitize_key(key: str) -> str:
     """Azure Search keys allow only letters, digits, _, -, =."""
     import base64
     return base64.urlsafe_b64encode(key.encode("utf-8")).decode("ascii").rstrip("=")
+
+
+def _odata_escape(value: str) -> str:
+    """Escape a string literal for an OData filter (single quote -> doubled)."""
+    return value.replace("'", "''")

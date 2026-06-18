@@ -35,6 +35,29 @@ class FaissStore(VectorStore):
         self.ids.extend(ids)
         self.payloads.extend(payloads)
 
+    def replace_app(self, app: str, ids: list[str], vectors: np.ndarray,
+                    payloads: list[dict[str, Any]]) -> None:
+        # FAISS flat indexes have no per-vector delete, so rebuild: reconstruct
+        # the vectors we want to keep (every app except this one) and re-add them
+        # alongside the new vectors for `app`.
+        keep_ids: list[str] = []
+        keep_payloads: list[dict[str, Any]] = []
+        keep_vectors = None
+        if self.index.ntotal:
+            existing = self.index.reconstruct_n(0, self.index.ntotal)
+            keep_rows = [
+                i for i, p in enumerate(self.payloads)
+                if p["metadata"].get("app") != app
+            ]
+            keep_ids = [self.ids[i] for i in keep_rows]
+            keep_payloads = [self.payloads[i] for i in keep_rows]
+            keep_vectors = existing[keep_rows] if keep_rows else None
+
+        self.reset()
+        if keep_vectors is not None and len(keep_vectors):
+            self.add(keep_ids, keep_vectors, keep_payloads)
+        self.add(ids, vectors, payloads)
+
     def search(self, vector: np.ndarray, k: int, where: dict | None = None) -> list[SearchHit]:
         if self.index.ntotal == 0:
             return []

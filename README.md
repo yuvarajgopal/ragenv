@@ -146,6 +146,16 @@ AGENT_MODEL=gpt-4o-mini
 OPENAI_BASE_URL=
 ```
 
+**Ollama** (local open-source models, no API key) — install from
+https://ollama.com, `ollama pull llama3.2`, then:
+
+```ini
+LLM_PROVIDER=ollama
+AGENT_MODEL=llama3.2
+# OLLAMA endpoint (default shown):
+OPENAI_BASE_URL=http://localhost:11434/v1
+```
+
 No application code changes — `rag/agent.py` talks to a normalized interface;
 `rag/llm.py` adapts each vendor's tool-calling format.
 

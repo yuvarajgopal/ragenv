@@ -42,7 +42,7 @@ class Settings:
     top_k: int
 
     # agent / llm
-    llm_provider: str            # "anthropic" | "openai"
+    llm_provider: str            # "anthropic" | "openai" | "ollama"
     agent_model: str
     agent_max_steps: int
     agent_max_tokens: int

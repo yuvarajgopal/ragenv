@@ -237,13 +237,25 @@ def register_props(req: RegisterRequest, _: None = Depends(require_api_key)) -> 
     return {"registered": len(req.entries), "app": req.app}
 
 
+class IngestRequest(BaseModel):
+    app: str | None = Field(
+        None,
+        description="Re-embed only this app (incremental). Omit to rebuild all apps.",
+        examples=["TDVDS"],
+    )
+
+
 @app.post("/ingest", status_code=200)
-def ingest(_: None = Depends(require_api_key)) -> dict:
-    """Rebuild RAG embeddings from DATA_DIR and push to the vector store."""
+def ingest(req: IngestRequest | None = None, _: None = Depends(require_api_key)) -> dict:
+    """Rebuild RAG embeddings from DATA_DIR and push to the vector store.
+
+    Pass {"app": "<name>"} to re-embed just one app instead of everything.
+    """
+    app_name = req.app if req else None
     try:
         from rag.ingest import ingest as rag_ingest
-        count = rag_ingest(verbose=False)
-    except FileNotFoundError as exc:
+        count = rag_ingest(verbose=False, app=app_name)
+    except (FileNotFoundError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))

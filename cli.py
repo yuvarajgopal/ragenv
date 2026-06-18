@@ -14,9 +14,9 @@ import sys
 from rag.config import get_settings
 
 
-def cmd_ingest(_args: argparse.Namespace) -> int:
+def cmd_ingest(args: argparse.Namespace) -> int:
     from rag.ingest import ingest
-    ingest()
+    ingest(app=args.app)
     return 0
 
 
@@ -69,7 +69,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Agentic RAG over config files")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("ingest", help="parse DATA_DIR and (re)build the vector index")
+    p_ingest = sub.add_parser("ingest", help="parse DATA_DIR and (re)build the vector index")
+    p_ingest.add_argument("--app", default=None,
+                          help="re-embed only this app (incremental); omit to rebuild all")
 
     p_query = sub.add_parser("query", help="raw semantic retrieval (no LLM)")
     p_query.add_argument("question", nargs="?", default="", help="question (omit with --list-apps)")
@@ -84,12 +86,10 @@ def main() -> int:
     p_chat = sub.add_parser("chat", help="interactive agentic chat")
     p_chat.add_argument("-v", "--verbose", action="store_true")
 
+    p_ingest.set_defaults(func=cmd_ingest)
     p_query.set_defaults(func=cmd_query)
     p_ask.set_defaults(func=cmd_ask)
     p_chat.set_defaults(func=cmd_chat)
-    parser.set_defaults(func=None)
-    for name, fn in (("ingest", cmd_ingest),):
-        sub.choices[name].set_defaults(func=fn)
 
     args = parser.parse_args()
 
