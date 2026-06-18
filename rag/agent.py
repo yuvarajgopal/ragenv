@@ -15,7 +15,10 @@ from dataclasses import dataclass
 
 from .config import Settings, get_settings
 from .llm import ToolSpec, get_llm_provider
+from .logging_config import get_logger
 from .retriever import Retriever
+
+log = get_logger("rag.agent")
 
 SYSTEM_PROMPT = """You are a configuration assistant for a set of Java service \
 config files (.properties and .vmargs). Answer questions about hostnames, ports, \
@@ -116,8 +119,8 @@ class RagAgent:
                     )
                     searches.append(search)
                     if verbose:
-                        print(f"[agent] search: {search['query']!r} "
-                              f"-> {len(search['results'])} hits")
+                        log.info("search: %r -> %d hits",
+                                 search["query"], len(search["results"]))
                     results.append({
                         "tool_call_id": tc.id,
                         "content": json.dumps(search["results"]),

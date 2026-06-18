@@ -23,7 +23,9 @@ import os
 from dataclasses import dataclass, field, asdict
 from typing import Any
 
-from .configio import SUPPORTED_EXTS, VMARGS_EXTS, is_skippable, split_kv
+from .configio import (
+    COMMON_SERVICE, SUPPORTED_EXTS, VMARGS_EXTS, is_skippable, split_kv, split_service,
+)
 
 # filename stem -> human description used to enrich the embedded text
 CATEGORY_BY_STEM = {
@@ -67,11 +69,60 @@ def _describe_vmarg(arg: str) -> str:
     return f"JVM flag {arg}"
 
 
-def parse_file(path: str, app: str = DEFAULT_APP) -> list[Chunk]:
-    filename = os.path.basename(path)
-    stem, ext = os.path.splitext(filename)
+def build_chunk(app: str, source_file: str, key: str, value: str,
+                lineno: int | None = None) -> Chunk:
+    """Build one enriched, embeddable chunk from a single config entry.
+
+    The single source of chunk enrichment, shared by the file parser
+    (`parse_file`) and the DB-rows reader (`chunks_from_entries`) so the index
+    is identical no matter where the entry came from. vmargs entries pass the
+    raw line as both `key` and `value`.
+    """
+    stem, ext = os.path.splitext(source_file)
     ext = ext.lower()
     category = _category_for(stem, ext)
+
+    if ext in VMARGS_EXTS:
+        arg = key
+        text = (
+            f"In application '{app}', file {source_file} ({category}), "
+            f"the JVM argument '{arg}' means: {_describe_vmarg(arg)}."
+        )
+        meta: dict[str, Any] = {
+            "app": app, "service": COMMON_SERVICE, "file": source_file,
+            "category": category, "kind": "vmarg", "arg": arg,
+        }
+        chunk_id = f"{app}::{source_file}::{arg}"
+    else:
+        service, _ = split_service(key)
+        text = (
+            f"In application '{app}', service '{service}', file {source_file} ({category}), "
+            f"the property '{key}' has the value '{value}'."
+        )
+        meta = {
+            "app": app, "service": service, "file": source_file,
+            "category": category, "kind": "property", "key": key, "value": value,
+        }
+        chunk_id = f"{app}::{source_file}::{key}"
+
+    if lineno is not None:
+        meta["lineno"] = lineno
+    return Chunk(id=chunk_id, text=text, metadata=meta)
+
+
+def chunks_from_entries(app: str, entries) -> list[Chunk]:
+    """Build chunks from already-parsed entries (e.g. registry DB rows).
+
+    Each entry must expose `.source_file`, `.key`, `.value` (see
+    `rag.configio.Entry`). No `lineno` is available from this source.
+    """
+    return [build_chunk(app, e.source_file, e.key, e.value) for e in entries]
+
+
+def parse_file(path: str, app: str = DEFAULT_APP) -> list[Chunk]:
+    filename = os.path.basename(path)
+    ext = os.path.splitext(filename)[1].lower()
+    is_vmargs = ext in VMARGS_EXTS
     chunks: list[Chunk] = []
 
     with open(path, "r", encoding="utf-8") as fh:
@@ -79,48 +130,13 @@ def parse_file(path: str, app: str = DEFAULT_APP) -> list[Chunk]:
             line = raw.strip()
             if is_skippable(line):
                 continue
-
-            if ext in VMARGS_EXTS:
-                desc = _describe_vmarg(line)
-                text = (
-                    f"In application '{app}', file {filename} ({category}), "
-                    f"the JVM argument '{line}' means: {desc}."
-                )
-                chunks.append(Chunk(
-                    id=f"{app}::{filename}::{line}",
-                    text=text,
-                    metadata={
-                        "app": app,
-                        "file": filename,
-                        "category": category,
-                        "kind": "vmarg",
-                        "arg": line,
-                        "lineno": lineno,
-                    },
-                ))
+            if is_vmargs:
+                chunks.append(build_chunk(app, filename, line, line, lineno))
                 continue
-
             kv = split_kv(line)
             if kv is None:
                 continue
-            key, value = kv
-            text = (
-                f"In application '{app}', file {filename} ({category}), "
-                f"the property '{key}' has the value '{value}'."
-            )
-            chunks.append(Chunk(
-                id=f"{app}::{filename}::{key}",
-                text=text,
-                metadata={
-                    "app": app,
-                    "file": filename,
-                    "category": category,
-                    "kind": "property",
-                    "key": key,
-                    "value": value,
-                    "lineno": lineno,
-                },
-            ))
+            chunks.append(build_chunk(app, filename, kv[0], kv[1], lineno))
     return chunks
 
 

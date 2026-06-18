@@ -44,12 +44,30 @@ def split_kv(line: str) -> tuple[str, str] | None:
     return key.strip(), value.strip()
 
 
+# app-wide bucket for entries with no service prefix (e.g. vmargs)
+COMMON_SERVICE = "common"
+
+
+def split_service(prop_key: str) -> tuple[str, str]:
+    """Split 'service.rest' -> ('service', 'rest').
+
+    A key with no dot has no service prefix, so it is bucketed under 'common'
+    with the whole key kept as the local key.
+    """
+    if "." in prop_key:
+        service, rest = prop_key.split(".", 1)
+        return service, rest
+    return COMMON_SERVICE, prop_key
+
+
 @dataclass
 class Entry:
-    key: str
+    key: str            # full original key (e.g. "trade-service.TRADE-SERVER01")
     value: str
-    category: str
+    category: str       # host | port | memory | vmarg | common | <stem>
     source_file: str
+    service: str        # first dotted segment, or 'common'
+    local_key: str      # key with the service prefix removed
 
 
 def iter_file(path: str | pathlib.Path) -> list[Entry]:
@@ -69,12 +87,15 @@ def iter_file(path: str | pathlib.Path) -> list[Entry]:
             if is_skippable(line):
                 continue
             if is_vmargs:
-                entries.append(Entry(line, line, category, path.name))
+                # vmargs are app-wide: no service prefix, whole line is key+value
+                entries.append(Entry(line, line, category, path.name,
+                                     COMMON_SERVICE, line))
                 continue
             kv = split_kv(line)
             if kv is None:
                 continue
-            entries.append(Entry(kv[0], kv[1], category, path.name))
+            service, local_key = split_service(kv[0])
+            entries.append(Entry(kv[0], kv[1], category, path.name, service, local_key))
     return entries
 
 
@@ -103,7 +124,30 @@ def resolve_hosts(
         raise FileNotFoundError(f"host.properties not found: {props_path}")
     hosts: list[str] = []
     for e in iter_file(props_path):
-        if service and not e.key.startswith(f"{service}."):
+        if service and e.service != service:
             continue
         hosts.append(e.value)
     return hosts
+
+
+def build_payload(app: str, entries: list[Entry],
+                  release_version: str | None = None) -> dict:
+    """Group flat entries into the nested app -> service -> category payload.
+
+    vmargs (and any 'common' bucket) are emitted as a top-level list of args;
+    everything else nests under services[service][category][local_key] = value.
+    """
+    services: dict[str, dict[str, dict[str, str]]] = {}
+    vmargs: list[str] = []
+    for e in entries:
+        if e.category == "vmarg":
+            vmargs.append(e.value)
+            continue
+        services.setdefault(e.service, {}).setdefault(e.category, {})[e.local_key] = e.value
+
+    payload: dict = {"app": app, "services": services}
+    if vmargs:
+        payload["common"] = {"vmargs": vmargs}
+    if release_version:
+        payload["release_version"] = release_version
+    return payload

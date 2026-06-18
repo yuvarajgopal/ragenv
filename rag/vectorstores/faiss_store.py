@@ -99,10 +99,16 @@ class FaissStore(VectorStore):
             raise FileNotFoundError(
                 f"no FAISS index found in {self.index_dir!r}. Run `ingest` first."
             )
-        self.index = self._faiss.read_index(self.index_path)
         with open(self.meta_path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
-        self.dim = data["dim"]
+        stored_dim = data["dim"]
+        if stored_dim != self.dim:
+            raise ValueError(
+                f"embedding dimension mismatch: index was built with dim={stored_dim} "
+                f"but the current embedder produces dim={self.dim}. The embedding "
+                f"model changed — run a full re-ingest to rebuild the index."
+            )
+        self.index = self._faiss.read_index(self.index_path)
         self.ids = data["ids"]
         self.payloads = data["payloads"]
 

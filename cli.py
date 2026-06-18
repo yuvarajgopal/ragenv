@@ -9,14 +9,22 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from rag.config import get_settings
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
+    release_version = args.release_version or os.environ.get("RELEASE_VERSION")
+    if args.if_changed:
+        from rag.ingest import ingest_if_changed
+        n = ingest_if_changed(release_version=release_version)
+        if n == -1:
+            print(f"[ingest] index already at version={release_version}; nothing to do.")
+        return 0
     from rag.ingest import ingest
-    ingest(app=args.app)
+    ingest(app=args.app, release_version=release_version)
     return 0
 
 
@@ -72,6 +80,10 @@ def main() -> int:
     p_ingest = sub.add_parser("ingest", help="parse DATA_DIR and (re)build the vector index")
     p_ingest.add_argument("--app", default=None,
                           help="re-embed only this app (incremental); omit to rebuild all")
+    p_ingest.add_argument("--release-version", default=None,
+                          help="stamp the index with this build id (defaults to $RELEASE_VERSION)")
+    p_ingest.add_argument("--if-changed", action="store_true",
+                          help="container startup: rebuild only if release version differs")
 
     p_query = sub.add_parser("query", help="raw semantic retrieval (no LLM)")
     p_query.add_argument("question", nargs="?", default="", help="question (omit with --list-apps)")

@@ -14,11 +14,11 @@ anthropic>=0.40.0
 # --- Web UI ---
 streamlit>=1.36.0
 
-# --- Host Registry API ---
+# --- Host Registry API (Azure SQL / SQL Server over ODBC) ---
 fastapi>=0.110.0
 uvicorn[standard]>=0.29.0
-pymysql>=1.1.0
-cryptography>=42.0.0    # required by pymysql for SSL connections
+pyodbc>=5.1.0            # needs the system "ODBC Driver 18 for SQL Server"
+azure-identity>=1.16.0  # only for REGISTRY_DB_AUTH=aad (Entra default credential)
 requests>=2.31.0
 
 # --- OPTIONAL: OpenAI-compatible LLM/embeddings (OpenAI, Azure OpenAI,
